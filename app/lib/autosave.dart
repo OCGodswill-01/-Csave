@@ -60,7 +60,7 @@ Future<void> pickPlanAndAdd(BuildContext context) async {
   try {
     final plans = List<Map>.from(await Api.call('GET', '/api/plans'));
     if (!context.mounted) return;
-    if (plans.isEmpty) { _snack(context, 'Open a C Plan or a Mission Plan in Savings first.'); return; }
+    if (plans.isEmpty) { _snack(context, 'Open a C Plan or a Mission Plan in Contribution first.'); return; }
     await showModalBottomSheet(context: context, builder: (c) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
       const Padding(padding: EdgeInsets.all(16), child: Text('Add money to which plan?', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17))),
       ...plans.map((p) => ListTile(leading: const Icon(Icons.savings, color: orange), title: Text(p['title']), onTap: () { Navigator.pop(c); addMoneyDialog(context, p); })),
