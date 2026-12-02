@@ -6,7 +6,7 @@ const allEnvSet = Object.fromEntries(ENV_RULES.map(r => [r.name, true]));
 const healthy = () => ({
   dbConnected: true, memoryMb: 120, lastRecheckAgeMin: 4,
   paymentsStuck: 0, withdrawalsReview: 0, withdrawalsStuck: 0,
-  kycOverdue: 0, bvnFailing: false, autosaveFailing: 0, autosaveOverdue: 0,
+  kycOverdue: 0, idCheckFailing: false, autosaveFailing: 0, autosaveOverdue: 0,
   crashRate24h: 0.4, crashes24h: 2, sessions24h: 500, failedLogins24h: 3, staffStale: 0,
   env: { ...allEnvSet },
 });
@@ -46,11 +46,11 @@ test('a missing critical setting is reported with its fix', () => {
   assert.equal(overallStatus([i]), 'red');
 });
 
-test('missing Dojah keys are a warning, and is reported with the Dojah name', () => {
-  const issues = evaluateHealth({ ...healthy(), env: { ...allEnvSet, DOJAH_KEYS: false } });
-  const i = issues.find(x => x.key === 'cfg.DOJAH_KEYS');
+test('missing Prembly keys are a warning, and is reported with the Prembly name', () => {
+  const issues = evaluateHealth({ ...healthy(), env: { ...allEnvSet, PREMBLY_KEYS: false } });
+  const i = issues.find(x => x.key === 'cfg.PREMBLY_KEYS');
   assert.equal(i.severity, 'warning');
-  assert.match(i.fix, /DOJAH_APP_ID/);
+  assert.match(i.fix, /PREMBLY_SECRET_KEY/);
 });
 
 test('a re-check job that has stopped is flagged', () => {
