@@ -26,9 +26,14 @@ workflows:
       - name: Check code (real errors fail the build)
         script: flutter analyze --no-fatal-infos --no-fatal-warnings lib
       - name: Build release AAB for Play
-        script: flutter build appbundle --release --build-name=1.3.0 --build-number=14
+        script: flutter build appbundle --release --build-name=1.3 --build-number=15
     artifacts:
       - build/app/outputs/bundle/release/*.aab
+    publishing:
+      google_play:
+        credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
+        track: internal
+        submit_as_draft: true
 
   android-apk:
     name: CSave Android APK (testers)
