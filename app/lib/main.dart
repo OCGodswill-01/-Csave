@@ -313,7 +313,7 @@ Future<bool> ensureAiConsent(BuildContext context) async {
       title: const Text('How we use AI'),
       content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('The money coach and the Help chat use an AI service run by another company. Its servers may be outside Nigeria.\n\n'
-            'To answer you we send them your first name and what you type. For the coach we also send your budget, spending categories, goals and savings plan balances.\n\n'
+            'To answer you we send them your first name and what you type. For the coach we also send your budget, spending categories, goals and contribution plan balances.\n\n'
             'We never send your PIN, password, ID number or bank details.\n\n'
             'You can say no and still use the rest of CSave, and you can always tap "Talk to a person". You can withdraw your agreement any time by asking customer service.'),
         CheckboxListTile(contentPadding: EdgeInsets.zero, value: agree, onChanged: (v) => set(() => agree = v ?? false), controlAffinity: ListTileControlAffinity.leading,
