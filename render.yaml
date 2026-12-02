@@ -19,8 +19,7 @@ services:
       - { key: PAYMENT_REDIRECT_URL, sync: false }
       - { key: PUBLIC_BASE_URL, sync: false }
       - { key: PAYMENT_BACK_URL, sync: false }
-      - { key: DOJAH_APP_ID, sync: false }
-      - { key: DOJAH_SECRET_KEY, sync: false }
+      - { key: PREMBLY_SECRET_KEY, sync: false }
       - { key: RESEND_API_KEY, sync: false }
       - { key: EMAIL_FROM, sync: false }
       - { key: DEEPSEEK_API_KEY, sync: false }
