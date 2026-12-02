@@ -1,10 +1,10 @@
 'use strict';
-// Savings limit for now: a member can hold at most SAVINGS_CAP naira in total across their plans. Default 300,000.
+// Savings limit for now: a member can hold at most SAVINGS_CAP naira in total across their plans. Default 500,000.
 // It is one number for everyone. To raise it later (for example once the partner bank gives each member their own account),
 // change SAVINGS_CAP in Render. No new release is needed.
 // Pure functions, so they are tested without a database.
 
-const DEFAULT_CAP = 300000;
+const DEFAULT_CAP = 500000;
 
 function capFor(env = process.env) {
   const base = Number(env.SAVINGS_CAP);
