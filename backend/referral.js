@@ -13,15 +13,12 @@ function normaliseRule(input) {
   if (type === 'off') return { type: 'off', value: 0 };
   const value = Number(input?.value);
   if (!Number.isFinite(value)) throw new Error('Enter a number for the reward.');
-  if (type === 'percent') {
-    if (!(value > 0 && value <= 100)) throw new Error('A referral percentage must be above 0 and at most 100.');
-    return { type, value: round2(value) };
-  }
+  if (type === 'percent') throw new Error('Referral rewards are a fixed amount now. Choose off or amount.');
   if (type === 'amount') {
     if (!(value > 0 && value <= MAX_REFERRAL_AMOUNT)) throw new Error(`A referral amount must be above 0 and at most ₦${MAX_REFERRAL_AMOUNT.toLocaleString('en-US')}.`);
     return { type, value: round2(value) };
   }
-  throw new Error('Choose off, percent or amount.');
+  throw new Error('Choose off or amount.');
 }
 
 /** What one paid referral is worth to the referrer, in naira. Zero when referrals are off. */
@@ -36,7 +33,7 @@ function rewardBlocker(referrer, referee) {
   if (!referrer) return 'The referral code no longer matches a member.';
   if (String(referrer._id) === String(referee._id)) return 'Self-referral is not paid.';
   if (referrer.role !== 'customer') return 'The referrer is a staff account.';
-  if (!referrer.membershipPaid || referrer.kycStatus !== 'approved') return 'The referrer is not a verified, paid member.';
+  if (referrer.kycStatus !== 'approved') return 'The referrer is not a verified member.';
   if (referrer.active === false) return 'The referrer account is inactive.';
   if (referrer.fraudFlag || referee.fraudFlag) return 'Held for review: an account is flagged.';
   return null;
