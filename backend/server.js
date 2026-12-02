@@ -13,8 +13,8 @@ const { MEMBERSHIP_FEE, normaliseRule, rewardFor, rewardBlocker } = require('./r
 const CHG = require('./changes');                                                              // interest and referral approvals (pure rules)
 const { memberDetails, parseProfilePhoto } = require('./member-details');                // My details screen + profile picture
 const { deletionBlocker, erasedUser, deletePageHtml } = require('./account-delete');      // account deletion (Google Play requirement)
-const { capFor, checkRoom, limitMessage, limitNotice } = require('./limits');   // savings limit (default 300,000 in total per member)
-const { checkKycId } = require('./idcheck');                                                    // automatic ID check through Dojah (starts when the keys are set)
+const { capFor, checkRoom, limitMessage, limitNotice } = require('./limits');   // savings limit (default 500,000 in total per member)
+const { checkKycId } = require('./idcheck');                                                    // automatic ID check through Prembly (starts when the keys are set)
 const { evaluateHealth, overallStatus } = require('./health');                                // health monitor rules (pure)
 
 // Startup validation — refuse to boot with critical misconfiguration
@@ -161,15 +161,14 @@ const auth = async (req, res, next) => {
     if (u.fraudFlag) return res.status(403).json({ error: 'This account is locked for review. Contact support.' });
     if (!geoOk(req)) return res.status(403).json({ error: 'Access from your location is not allowed.' });
     if (u.role !== 'customer' && u.role !== payload.role) return res.status(401).json({ error: 'Please log in again.', code: 'session_expired' });
-    if (u.role === 'customer' && !(u.kycStatus === 'approved' && u.membershipPaid) && !KYC_GATE_OPEN.includes(req.path))
-      return res.status(403).json({ error: 'Complete your KYC and pay the ₦5,000 membership to use CSave.', code: 'KYC_REQUIRED' });
+    if (u.role === 'customer' && u.kycStatus !== 'approved' && !KYC_GATE_OPEN.includes(req.path))
+      return res.status(403).json({ error: 'Complete your KYC to use CSave.', code: 'KYC_REQUIRED' });
     req.user.role = u.role;
     next();
   } catch { res.status(401).json({ error: 'Please log in again.', code: 'session_expired' }); }
 };
 const requireRole = (...roles) => (req, res, next) =>
   roles.includes(req.user.role) ? next() : res.status(403).json({ error: 'Not allowed for your role.' });
-const only = (...roles) => [auth, requireRole('admin', ...roles)];   // the admin can always see everything
 // One limiter per job. (They used to share ONE counter, so register + login + forgot + withdraw + staff routes all drew
 // from the same 20 requests per IP, and a shared mobile-network IP could lock out everyone.)
 // NOTE: the counters live in this server's memory. If you run more than one server instance, move them to Redis.
@@ -264,8 +263,8 @@ app.post('/api/auth/verify-otp', otpLimit, async (req, res) => {
 app.get('/api/me', auth, async (req, res) => {
   const u = await User.findById(req.user.id);
   // Referral code is given only after KYC is approved AND the membership fee is paid
-  if (u.kycStatus === 'approved' && u.membershipPaid && !u.referralCode) { u.referralCode = await makeReferral(u); await u.save(); }
-  const eligible = u.kycStatus === 'approved' && u.membershipPaid;
+  if (u.kycStatus === 'approved' && !u.referralCode) { u.referralCode = await makeReferral(u); await u.save(); }
+  const eligible = u.kycStatus === 'approved';
   res.json({ name: u.name, email: u.email, role: u.role, kycStatus: u.kycStatus, kycRejectReason: u.kycStatus === 'rejected' ? (u.kycRejectReason || null) : null, hasPin: !!u.pinHash,
     membershipPaid: u.membershipPaid, membershipId: u.membershipId, referralCode: eligible ? u.referralCode : null, referralReward: eligible ? await currentReferralRewardText() : null, aiConsent: !!u.aiConsentAt, savingsCap: capFor(), limitNotice: limitNotice(capFor()) });
 });
@@ -446,7 +445,7 @@ app.post('/api/webhooks/flutterwave', async (req, res) => {
 });
 
 // Safety net: ask Flutterwave about payments we started but never saw settle (webhook lost, server was down, database hiccup).
-let lastRecheckAt = 0, lastBvnOkAt = 0, lastBvnFailAt = 0;   // read by the health monitor
+let lastRecheckAt = 0, lastIdOkAt = 0, lastIdFailAt = 0;   // read by the health monitor
 async function recheckPayments() {
   lastRecheckAt = Date.now();
   const now = Date.now(), rows = await PendingPay.find({ status: 'pending', createdAt: { $lte: new Date(now - 5 * 60000), $gte: new Date(now - 3 * 86400000) },
@@ -512,9 +511,9 @@ const AI_RULES = `You are CSave Help, the customer service assistant for CSave, 
 FACTS YOU CAN USE:
 - Savings: every member can open two separate accounts. C Plan is time-based: Withdraw works only when its unlock date arrives. Mission Plan is goal-based: Withdraw works only when the target amount is reached.
 - There is no transfer feature. Money leaves only by Withdraw, to a bank account in the member's own name. If the bank name does not match the CSave name, it is blocked. Withdrawals always need the 4-digit PIN (set in Profile). If fingerprint is on, the phone asks for it as well. Five wrong PINs lock withdrawals for 30 minutes.
-- Membership: a one-time compulsory fee of ₦5,000. Terms and conditions apply. There is no refund feature in the app: never promise a refund, and start your reply with ESCALATE if a member asks for one. Pay from Profile > Membership. After payment the membership ID appears in notifications and is emailed with the cooperative bylaws.
+- Membership: there is no membership fee. Your account opens once KYC is approved. There is no refund feature in the app: never promise a refund, and start your reply with ESCALATE if a member asks for one. Pay from Profile > Membership. After payment the membership ID appears in notifications and is emailed with the cooperative bylaws.
 - KYC: Profile > KYC. Needs phone, date of birth, address, ID type and number, next of kin, and four photos taken with the camera: a selfie holding a paper with your full name, the front and back of your ID, and your chosen bill (for example the NEPA bill). Staff review it and the member gets a notification.
-- Referral code: appears on Home only after KYC is approved and the membership fee is paid. A referral is credited to the referrer's active savings plan once the friend has finished KYC, paid the membership fee and made a first deposit. Until then it is shown as waiting. Quote an amount only if it is in the data you are given; otherwise say the current reward is shown in the app. Never promise a payout date or a reward for anything other than a paid membership.
+- Referral code: appears on Home only after KYC is approved. A referral is credited to the referrer's active savings plan once the friend has finished KYC, paid the membership fee and made a first deposit. Until then it is shown as waiting. Quote an amount only if it is in the data you are given; otherwise say the current reward is shown in the app. Never promise a payout date or a reward for anything other than a paid membership.
 - Fingerprint: Profile > Fingerprint switch. The phone checks the fingerprint. The app locks itself when the member leaves it.
 - Forgot password: tap Forgot password on the sign-in screen. A 6-digit code is emailed and works for 10 minutes.
 - Budget tool: Budget tab (income, savings first, categories, expenses, goals, calendar alarms, weekly checklist, rules, history). Insights tab is the AI money coach.
@@ -692,7 +691,7 @@ async function qualifyReferral(refereeId) {
   if (!referee || !referee.referredBy) return;
   let rec = await Referral.findOne({ referee: referee._id });
   if (!rec) {
-    try { rec = await Referral.create({ referee: referee._id, referrer: referee.referredBy, status: 'pending', reason: 'Waiting for the person you referred to finish KYC, pay the fee and start saving.' }); }
+    try { rec = await Referral.create({ referee: referee._id, referrer: referee.referredBy, status: 'pending', reason: 'Waiting for the person you referred to finish KYC and make their first contribution.' }); }
     catch (e) { if (e.code !== 11000) throw e; rec = await Referral.findOne({ referee: referee._id }); }
   }
   await settleReferral(rec, referee);
@@ -707,20 +706,20 @@ async function settleReferral(rec, referee) {
   const rule = await currentRule();
   const amount = rewardNow(rule);
   if (!(amount > 0)) return setReason('Waiting: referral rewards are switched off right now.');
-  if (!(referee.kycStatus === 'approved' && referee.membershipPaid)) return setReason('Waiting for the person you referred to finish KYC and pay the fee.');
-  if (!(await Tx.exists({ user: referee._id, kind: 'deposit', status: 'ok' }))) return setReason('Waiting for the person you referred to start saving.');
+  if (referee.kycStatus !== 'approved') return setReason('Waiting for the person you referred to finish KYC.');
+  if (!(await Tx.exists({ user: referee._id, kind: 'deposit', status: 'ok' }))) return setReason('Waiting for the person you referred to make their first contribution.');
   const referrer = await User.findById(rec.referrer).select('name role membershipPaid kycStatus active fraudFlag');
   const blocked = rewardBlocker(referrer, referee);
   if (blocked) return setReason(blocked);
   const plans = await Plan.find({ user: rec.referrer }).sort('createdAt');
   const target = plans.find(planIsActive);
-  if (!target) return setReason('Waiting: you have no active savings plan. Open one, or reopen a paused one, and this will be added to it.');
+  if (!target) return setReason('Waiting: you have no active contribution plan. Open one, or reopen a paused one, and this will be added to it.');
   const key = `ref_${rec.referee}`;
   // Credited into that plan once. A retry finds the key already there and does not add it again.
   const got = await Plan.findOneAndUpdate({ _id: target._id, processed: { $ne: key } }, { $inc: { balance: amount }, $push: { processed: key } }, { new: true });
   if (got) {
     await Ledger.create({ user: rec.referrer, kind: 'referral_reward', amount, balanceAfter: got.balance, plan: target._id, ref: key });
-    await Notif.create({ user: rec.referrer, title: 'Referral reward', body: `A person you referred has finished KYC, paid the membership fee and started saving. ₦${amount.toLocaleString('en-US')} was added to your ${got.title || 'savings plan'}.` });
+    await Notif.create({ user: rec.referrer, title: 'Referral reward', body: `A person you referred has finished KYC and made their first contribution. ₦${amount.toLocaleString('en-US')} was added to your ${got.title || 'contribution plan'}.` });
     await Audit.create({ role: 'system', action: 'REFERRAL_PAID', detail: { referee: String(rec.referee), referrer: String(rec.referrer), amount, plan: String(target._id) } }).catch(() => {});
   }
   rec.status = 'paid'; rec.amount = amount; rec.plan = target._id; rec.rule = rule; rec.paidAt = new Date(); rec.reason = ''; await rec.save();
@@ -844,9 +843,9 @@ app.post('/api/kyc', auth, async (req, res) => {
   const idHash = crypto.createHmac('sha256', kycKey()).update(idNo.toUpperCase()).digest('hex');
   if (await User.exists({ _id: { $ne: u._id }, 'kyc.idHash': idHash }))
     return res.status(409).json({ error: 'This ID number is already registered to another CSave account. Contact customer service if you think this is a mistake.' });
-  // Automatic ID check (Dojah). Off until the keys are set. It never approves anyone: staff still decide, and see the result.
-  const chk = await runIdCheck({ idType, idNo, accountName: u.name, dob });
-  if (process.env.DOJAH_BLOCK_MISMATCH === '1') {          // optional: tell the member at once instead of leaving it to staff
+  // Automatic ID check (Prembly). Off until the keys are set. It never approves anyone: staff still decide, and see the result.
+  const chk = await runIdCheck({ idType, idNo, accountName: u.name, dob, selfieB64: decoded.selfie.toString('base64') });
+  if (process.env.ID_BLOCK_MISMATCH === '1') {          // optional: tell the member at once instead of leaving it to staff
     if (chk.result === 'notfound') return res.status(422).json({ error: 'We could not find that NIN. Check the number and try again.' });
     if (chk.result === 'mismatch') return res.status(422).json({ error: chk.reason === 'dob' ? 'The date of birth does not match your NIN record. Check it and try again.' : 'The name on your CSave account does not match your NIN record. Check your full name. If it is correct, contact customer service.' });
   }
@@ -862,6 +861,7 @@ app.post('/api/kyc', auth, async (req, res) => {
 
 // ---------- MEMBERSHIP PAYMENT (₦5,000) ----------
 app.post('/api/membership/pay', auth, async (req, res) => {
+  return res.status(410).json({ error: 'The membership fee has been removed. Your account opens once KYC is approved.' });
   const u = await User.findById(req.user.id);
   if (u.membershipPaid) return res.status(409).json({ error: 'Your membership is already active.' });
   if (u.kycStatus === 'none' || u.kycStatus === 'rejected') return res.status(403).json({ error: 'Submit your KYC first.' });
@@ -1393,6 +1393,7 @@ app.post('/api/coach/chat', auth, aiGate, rateLimit({ windowMs: 60000, max: 20 }
 const STAFF = ['admin', 'finance', 'operations', 'support', 'tech'];
 const ROLE_LABEL = { admin: 'Administrator', finance: 'Finance', operations: 'Operations and Analytics', support: 'Customer Service', tech: 'Technical' };
 const anyStaff = [auth, requireRole(...STAFF)];
+const only = (...roles) => [auth, requireRole('admin', ...roles)];   // the admin can always see everything
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const AiNote = mongoose.model('AiNote', new mongoose.Schema({ kind: { type: String, default: 'coach' }, text: String, by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' } }, { timestamps: true }));
 const Config = mongoose.model('Config', new mongoose.Schema({
@@ -1570,6 +1571,48 @@ app.post('/api/admin/changes/:id/push', ...only('tech'), async (req, res) => {
 });
 
 // The current referral rule, and everything the referral programme has paid or skipped (for tracking).
+// Plan dates for the admin: when each plan started, when a time-based plan matures, and the goal and balance of a goal-based plan.
+app.get('/api/admin/plan-dates', ...only('finance', 'operations'), async (req, res) => {
+  const plans = await Plan.find({}).select('user type title balance unlockDate targetAmount paused createdAt').limit(5000).lean();
+  const names = Object.fromEntries((await User.find({ _id: { $in: plans.map(p => p.user) } }).select('name').lean()).map(u => [String(u._id), u.name]));
+  const rows = plans.map(p => ({ id: String(p._id), member: names[String(p.user)] || 'Unknown', plan: p.title || (p.type === 'C_PLAN' ? 'C Plan' : 'Mission Plan'),
+    kind: p.type === 'C_PLAN' ? 'Time-based' : 'Goal-based', started: p.createdAt || null, maturity: p.type === 'C_PLAN' ? (p.unlockDate || null) : null,
+    goal: p.type === 'MISSION' ? (p.targetAmount ?? null) : null, balance: p.balance || 0, paused: !!p.paused }));
+  rows.sort((a, b) => (a.maturity ? new Date(a.maturity) : Infinity) - (b.maturity ? new Date(b.maturity) : Infinity));
+  res.json(rows);
+});
+
+// ---------- TOOL USAGE: budget tool and AI coach (counts only, no member text) ----------
+app.get('/api/admin/tool-usage', ...only('operations', 'finance'), async (req, res) => {
+  const d7 = new Date(Date.now() - 7 * 86400000), d14 = new Date(Date.now() - 14 * 86400000), d30 = new Date(Date.now() - 30 * 86400000);
+  const day = f => ({ $dateToString: { format: '%Y-%m-%d', date: f, timezone: 'Africa/Lagos' } });
+  const [membersWithBudget, exp7, exp30, loggers30, bySource30, expByDay, coachQ7, coachQ30, coachUsers30, coachByDay, checkins7, reflections30, goals, doneThisWeek, staffTips] = await Promise.all([
+    Budget.countDocuments(),
+    Expense.countDocuments({ date: { $gte: d7 } }),
+    Expense.countDocuments({ date: { $gte: d30 } }),
+    Expense.distinct('user', { date: { $gte: d30 } }),
+    Expense.aggregate([{ $match: { date: { $gte: d30 } } }, { $group: { _id: '$source', n: { $sum: 1 } } }]),
+    Expense.aggregate([{ $match: { date: { $gte: d14 } } }, { $group: { _id: day('$date'), n: { $sum: 1 } } }, { $sort: { _id: 1 } }]),
+    CoachMsg.countDocuments({ role: 'member', createdAt: { $gte: d7 } }),
+    CoachMsg.countDocuments({ role: 'member', createdAt: { $gte: d30 } }),
+    CoachMsg.distinct('user', { role: 'member', createdAt: { $gte: d30 } }),
+    CoachMsg.aggregate([{ $match: { role: 'member', createdAt: { $gte: d14 } } }, { $group: { _id: day('$createdAt'), n: { $sum: 1 } } }, { $sort: { _id: 1 } }]),
+    Checkin.countDocuments({ date: { $gte: lagos(d7).date } }),
+    Reflection.countDocuments({ createdAt: { $gte: d30 } }),
+    Goal.countDocuments(),
+    Task.countDocuments({ doneWeek: lagos().week }),
+    AiNote.countDocuments({ kind: 'coach' }),
+  ]);
+  const src = Object.fromEntries(bySource30.map(x => [x._id, x.n]));
+  res.json({
+    budget: { membersWithBudget, expensesLast7Days: exp7, expensesLast30Days: exp30, membersLoggingLast30Days: loggers30.length,
+      autoCategorised30d: src.auto || 0, manual30d: src.manual || 0, goalsCreated: goals, checklistDoneThisWeek: doneThisWeek },
+    coach: { questionsLast7Days: coachQ7, questionsLast30Days: coachQ30, membersUsingLast30Days: coachUsers30.length,
+      checkinsLast7Days: checkins7, reflectionsLast30Days: reflections30, staffTipsLive: staffTips },
+    daily: { expenses: expByDay.map(x => ({ day: x._id, n: x.n })), coachQuestions: coachByDay.map(x => ({ day: x._id, n: x.n })) },
+  });
+});
+
 app.get('/api/admin/referral-rule', ...only('finance', 'operations'), async (req, res) => {
   const cfg = await Config.findById('referral'); res.json({ rule: cfg?.referral || { type: 'off', value: 0 } });
 });
@@ -2197,11 +2240,11 @@ app.get('/pay/return', payPageLimit, async (req, res) => {
   res.type('html').send(payPage({ ...page, backUrl: process.env.PAYMENT_BACK_URL }));
 });
 
-// ---------- AUTOMATIC ID CHECK FOR KYC (Dojah) ----------
+// ---------- AUTOMATIC ID CHECK FOR KYC (Prembly) ----------
 // The rules are in idcheck.js. A provider outage never blocks a member: the submission goes to staff marked "could not be checked".
 async function runIdCheck(args) {
   const r = await checkKycId(args);
-  if (r.failed) lastBvnFailAt = Date.now(); else if (['match', 'mismatch', 'notfound'].includes(r.result)) lastBvnOkAt = Date.now();   // read by the health monitor
+  if (r.failed) lastIdFailAt = Date.now(); else if (['match', 'mismatch', 'notfound'].includes(r.result)) lastIdOkAt = Date.now();   // read by the health monitor
   return r;
 }
 
@@ -2226,7 +2269,7 @@ function envStatus() {
     RESEND_API_KEY: !!process.env.RESEND_API_KEY,
     ALERT_TARGET: !!(process.env.ALERT_EMAIL || process.env.ALERT_WEBHOOK_URL),
     PAYMENT_RETURN: !!payReturnUrl(),
-    DOJAH_KEYS: !!(process.env.DOJAH_APP_ID && process.env.DOJAH_SECRET_KEY),
+    PREMBLY_KEYS: !!process.env.PREMBLY_SECRET_KEY,
     TELEMETRY_KEY: !!process.env.TELEMETRY_KEY,
     DEEPSEEK_API_KEY: !!process.env.DEEPSEEK_API_KEY || process.env.AI_ENABLED === '0',
     ADMIN_WEB_URL: !!process.env.ADMIN_WEB_URL,
@@ -2253,7 +2296,7 @@ async function collectHealthSnapshot() {
     memoryMb: Math.round(process.memoryUsage().rss / 1048576),
     lastRecheckAgeMin: lastRecheckAt ? (now - lastRecheckAt) / 60000 : null,
     paymentsStuck, withdrawalsReview, withdrawalsStuck, kycOverdue, autosaveFailing, autosaveOverdue,
-    bvnFailing: !!lastBvnFailAt && lastBvnFailAt > lastBvnOkAt && now - lastBvnFailAt < 86400000,
+    idCheckFailing: !!lastIdFailAt && lastIdFailAt > lastIdOkAt && now - lastIdFailAt < 86400000,
     crashes24h, sessions24h, crashRate24h: sessions24h ? +(crashes24h / sessions24h * 100).toFixed(2) : null,
     failedLogins24h, staffStale, env: envStatus(),
   };
