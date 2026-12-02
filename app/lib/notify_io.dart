@@ -8,7 +8,7 @@ class Notify {
   static final _p = FlutterLocalNotificationsPlugin();
   static const _d = NotificationDetails(
     android: AndroidNotificationDetails('csave_budget', 'CSave reminders',
-        channelDescription: 'Budget, salary and savings reminders', importance: Importance.high, priority: Priority.high),
+        channelDescription: 'Budget, salary and contribution reminders', importance: Importance.high, priority: Priority.high),
     iOS: DarwinNotificationDetails());
 
   static Future<void> init() async {
