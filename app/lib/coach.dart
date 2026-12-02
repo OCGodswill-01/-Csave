@@ -109,7 +109,7 @@ class _CoachState extends State<CoachPage> {
       ])),
       SizedBox(height: 40, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
         for (final c in [['Morning plan', 'Give me my plan for this morning.', 'morning'], ['Night check', 'Help me check my budget tonight and plan tomorrow.', 'night'],
-          ['Analyse my account', 'Analyse my account: look at my budget, spending history and savings and tell me how I am doing.', null], ['Explain my score', 'Explain my score this month.', null], ['I just got paid', 'I just got paid. Help me plan this salary.', null]])
+          ['Analyse my account', 'Analyse my account: look at my budget, spending history and contribution and tell me how I am doing.', null], ['Explain my score', 'Explain my score this month.', null], ['I just got paid', 'I just got paid. Help me plan this salary.', null]])
           Padding(padding: const EdgeInsets.only(right: 8), child: ActionChip(label: Text(c[0]!), onPressed: busy ? null : () => send(c[1]!, kind: c[2]))),
       ])),
       Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 8), child: Row(children: [
