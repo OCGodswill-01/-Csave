@@ -1,65 +1,98 @@
 'use strict';
-// Automatic ID check through Dojah (https://dojah.io). It starts working the moment DOJAH_APP_ID and DOJAH_SECRET_KEY are set in Render.
-// Until then every submission simply goes to staff for a manual check. Staff approve in both cases: this only gives them a result to look at.
-// Today only the NIN is looked up. The other ID types are checked by hand.
-// The name and date rules are shared with bvn.js and are pure functions, so they are tested without a network.
+// Automatic ID check through Prembly (https://prembly.com). It works once PREMBLY_SECRET_KEY is set in Render.
+// Automatic today: NIN (name, date of birth and a selfie match in one call) and driver's licence (name and date of birth).
+// Voter's card and passport need fields the KYC form does not collect yet, so staff check those by hand.
+// Staff still approve every member. This only gives them a result to look at, and it never approves anyone.
+// The name and date rules are shared with namecheck.js and are pure functions, so they are tested without a network.
 
-const { namesMatch, isoDate } = require('./bvn');
+const { namesMatch, isoDate } = require('./namecheck');
 
+const BASE = 'https://api.prembly.com';
 const pick = (o, ...keys) => { for (const k of keys) if (o && o[k] != null && String(o[k]).trim() !== '') return o[k]; return undefined; };
 
-// Reads a Dojah NIN response. Returns { found: false } when there is no record for that number.
-// Throws when Dojah is unavailable or refuses us (bad keys, no balance, rate limit, server error), so "not found" is never confused with "could not check".
-function readNinResponse(status, json) {
-  if (status === 404) return { found: false };
-  if (status !== 200) throw new Error(`ID service unavailable (HTTP ${status})`);
-  const e = json && json.entity;
-  if (!e || typeof e !== 'object') return { found: false };
-  return {
-    found: true,
-    first: pick(e, 'first_name', 'firstname', 'firstName'),
-    middle: pick(e, 'middle_name', 'middlename', 'middleName'),
-    last: pick(e, 'last_name', 'surname', 'lastname', 'lastName'),
-    dob: pick(e, 'date_of_birth', 'birthdate', 'dob'),
-  };
+// Which Prembly check to run for the ID type a member picked. Anything else is checked by hand.
+function channelFor(idType) {
+  const t = String(idType || '').toLowerCase();
+  if (t === 'nin') return 'nin';
+  if (t.includes('driver')) return 'driver';
+  return null;
 }
 
-// { result: 'match' } or { result: 'mismatch', reason: 'name' | 'dob' }.
-// A record whose name we cannot read is 'unchecked', never a mismatch, so an unexpected reply format can never wrongly reject a member.
+// The request for a channel. The NIN check carries the member's selfie, so Prembly matches the face in the same call.
+function buildRequest(kind, { idNo, accountName, selfieB64 }) {
+  if (kind === 'nin') {
+    if (!selfieB64) return null;
+    return { path: '/api/v1/verification/api/nin_w_face/', body: { number: idNo, image: selfieB64 } };
+  }
+  if (kind === 'driver') {
+    const words = String(accountName || '').trim().split(/\s+/).filter(Boolean);
+    if (words.length < 2) return null;     // we need a first and a last name to ask the licence register
+    return { path: '/api/v1/verification/api/drivers_license_ng/', body: { number: idNo, first_name: words[0], last_name: words[words.length - 1] } };
+  }
+  return null;
+}
+
+// Reads a Prembly reply. Throws when Prembly is unavailable or refuses us (bad key, no balance, server error),
+// so a failure is never confused with a result. Returns { unreadable: true } when the reply has no usable record.
+function readResponse(kind, status, json) {
+  if (status !== 200) throw new Error(`ID service unavailable (HTTP ${status})`);
+  if (!json || json.status !== true || !json.data || typeof json.data !== 'object') return { unreadable: true };
+  const d = json.data;
+  if (kind === 'nin') {
+    const nd = d.nin_data;
+    if (!nd || typeof nd !== 'object') return { unreadable: true };
+    const face = d.face_data || nd.face_data;
+    return {
+      first: pick(nd, 'firstname', 'first_name'), middle: pick(nd, 'middlename', 'middle_name'),
+      last: pick(nd, 'surname', 'lastname', 'last_name'), dob: pick(nd, 'birthdate', 'date_of_birth'),
+      faceMatched: face ? face.status === true : undefined, confidence: face ? face.confidence : undefined,
+    };
+  }
+  if (kind === 'driver') {
+    return {
+      first: pick(d, 'firstname', 'first_name'), middle: pick(d, 'middlename', 'middle_name'),
+      last: pick(d, 'lastname', 'surname', 'last_name'), dob: pick(d, 'birthdate', 'date_of_birth'),
+    };
+  }
+  return { unreadable: true };
+}
+
+// { result: 'match' } or { result: 'mismatch', reason: 'name' | 'dob' | 'face' }.
+// A record whose name we cannot read is 'unchecked', never a mismatch, so an unexpected reply can never wrongly reject a member.
 function matchId(rec, accountName, enteredDob) {
-  if (!rec.first || !rec.last) return { result: 'unchecked' };
+  if (rec.unreadable || !rec.first || !rec.last) return { result: 'unchecked' };
   if (!namesMatch(accountName, rec.first, rec.middle, rec.last)) return { result: 'mismatch', reason: 'name' };
   const theirs = isoDate(rec.dob), ours = isoDate(enteredDob);
   if (theirs && ours && theirs !== ours) return { result: 'mismatch', reason: 'dob' };
+  if (rec.faceMatched === false) return { result: 'mismatch', reason: 'face' };
   return { result: 'match' };
 }
 
-async function lookupNin(nin, { env = process.env, fetchImpl = fetch, timeoutMs = 15000 } = {}) {
-  const base = (env.DOJAH_BASE_URL || 'https://api.dojah.io').replace(/\/$/, '');
-  const res = await fetchImpl(`${base}/api/v1/kyc/nin?nin=${encodeURIComponent(nin)}`, {
-    headers: { AppId: env.DOJAH_APP_ID, Authorization: env.DOJAH_SECRET_KEY },   // Dojah wants the raw key, not "Bearer <key>"
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  const json = await res.json().catch(() => null);
-  return readNinResponse(res.status, json);
-}
-
 /**
- * result: 'match' | 'mismatch' | 'notfound' | 'unchecked' | 'off' (no keys yet) | 'manual' (ID type not checked automatically).
- * failed: true when Dojah itself did not answer properly (used by the health monitor). Never logs the response: it holds personal data.
+ * result: 'match' | 'mismatch' | 'unchecked' | 'off' (no key yet) | 'manual' (ID type not checked automatically).
+ * failed: true when Prembly did not answer properly (used by the health monitor). Never logs the reply: it holds personal data.
  */
-async function checkKycId({ idType, idNo, accountName, dob }, deps = {}) {
+async function checkKycId({ idType, idNo, accountName, dob, selfieB64 }, deps = {}) {
   const env = deps.env || process.env;
-  if (idType !== 'NIN') return { result: 'manual' };
-  if (!env.DOJAH_APP_ID || !env.DOJAH_SECRET_KEY) return { result: 'off' };
+  const kind = channelFor(idType);
+  if (!kind) return { result: 'manual' };
+  if (!env.PREMBLY_SECRET_KEY) return { result: 'off' };
+  const req = buildRequest(kind, { idNo, accountName, selfieB64 });
+  if (!req) return { result: 'unchecked' };
+  const fetchImpl = deps.fetchImpl || fetch;
   try {
-    const rec = await lookupNin(idNo, deps);
-    if (!rec.found) return { result: 'notfound' };
-    return matchId(rec, accountName, dob);
+    const res = await fetchImpl(BASE + req.path, {
+      method: 'POST',
+      headers: { 'X-API-Key': env.PREMBLY_SECRET_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify(req.body),
+      signal: AbortSignal.timeout(deps.timeoutMs || 30000),
+    });
+    const json = await res.json().catch(() => null);
+    return matchId(readResponse(kind, res.status, json), accountName, dob);
   } catch (e) {
     console.error('ID check unavailable:', e.message);
     return { result: 'unchecked', failed: true };
   }
 }
 
-module.exports = { readNinResponse, matchId, lookupNin, checkKycId };
+module.exports = { channelFor, buildRequest, readResponse, matchId, checkKycId };
