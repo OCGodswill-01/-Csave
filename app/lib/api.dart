@@ -76,7 +76,7 @@ class Api {
     }
     if (r.statusCode == 403 && map['code'] == 'KYC_REQUIRED') {
       onKycRequired?.call();
-      throw ApiError('Complete your KYC and membership to use this.', status: 403);
+      throw ApiError('Complete your KYC to use this.', status: 403);
     }
     if (r.statusCode == 403 && map.isEmpty) {
       // Not a CSave JSON answer: usually the request was blocked before it reached the app server.
