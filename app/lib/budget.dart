@@ -11,7 +11,7 @@ Color _hex(String? h) {
 }
 void _snack(BuildContext c, String m) => ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(m)));
 
-/// Savings commitment: a percent must be 0 to 90 (the server's limit), a fixed amount zero or more.
+/// Contribution commitment: a percent must be 0 to 90 (the server's limit), a fixed amount zero or more.
 Future<void> sendSavings(BuildContext context, Future<void> Function(Map) save, String raw, bool percent) async {
   final v = double.tryParse(raw.trim());
   final ok = v != null && v >= 0 && (!percent || v <= 90);
@@ -146,7 +146,7 @@ class _Income extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('TOTAL MONTHLY INCOME', style: TextStyle(color: Colors.white70, letterSpacing: 1.2)),
           Text(naira(b['income']), style: const TextStyle(fontSize: 34, fontWeight: FontWeight.bold, color: Colors.white)), Text('${incomes.length} source${incomes.length == 1 ? '' : 's'}', style: const TextStyle(color: Colors.white70)),
-          const SizedBox(height: 10), _row('Savings first', naira(b['savings'])), const SizedBox(height: 6), _row('Available for expenses', naira(b['available'])),
+          const SizedBox(height: 10), _row('Contribution first', naira(b['savings'])), const SizedBox(height: 6), _row('Available for expenses', naira(b['available'])),
           const SizedBox(height: 10), LinearProgressIndicator(value: pct, minHeight: 8, color: Colors.white, backgroundColor: Colors.white24)])),
       const SizedBox(height: 14),
       Card(child: Column(children: [
@@ -156,7 +156,7 @@ class _Income extends StatelessWidget {
         if (incomes.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('Add your salary so your coach can plan with real numbers.')),
       ])),
       Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Savings commitment', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+        const Text('Contribution commitment', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
         const Text('Set how much of your income you commit to saving before budgeting the rest.'), const SizedBox(height: 10),
         Wrap(spacing: 8, children: [ChoiceChip(label: const Text('% of income'), selected: percent, onSelected: (_) => save({'savingsMode': 'percent'})), ChoiceChip(label: const Text('Fixed amount'), selected: !percent, onSelected: (_) => save({'savingsMode': 'fixed'}))]),
         const SizedBox(height: 8),
