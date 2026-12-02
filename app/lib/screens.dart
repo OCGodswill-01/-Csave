@@ -221,7 +221,7 @@ class _ShellState extends State<Shell> {
         selectedIndex: i, onDestinationSelected: (v) => setState(() => i = v),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.home), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.savings), label: 'Savings'),
+          NavigationDestination(icon: Icon(Icons.savings), label: 'Contribution'),
           NavigationDestination(icon: Icon(Icons.insights), label: 'Insights'),
           NavigationDestination(icon: Icon(Icons.calculate), label: 'Budget'),
           NavigationDestination(icon: Icon(Icons.person), label: 'Profile'),
@@ -272,7 +272,7 @@ class _HomeState extends State<HomePage> {
               return Padding(padding: const EdgeInsets.only(top: 10, bottom: 8), child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 340),
                   child: BannerCarousel(urls: l.map((x) => x['url'] as String).toList(), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsPage()))))));
             }),
-            const Text('Total savings'),
+            const Text('Total contribution'),
             FutureBuilder(future: plansF, builder: (c, s) {
               final plans = s.hasData ? List<Map>.from(s.data as List) : <Map>[];
               final total = plans.fold<num>(0, (t, p) => t + ((p['balance'] as num?) ?? 0));
@@ -303,8 +303,8 @@ class _HomeState extends State<HomePage> {
               Card(child: ListTile(
                 leading: const Icon(Icons.lock, color: orange),
                 title: const Text('Referral code locked'),
-                subtitle: const Text('Complete KYC and pay the ₦5,000 membership fee to unlock your referral code.'),
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MembershipScreen())).then((_) => refresh()))),
+                subtitle: const Text('Complete KYC and make your first contribution to unlock your referral code.'),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const KycScreen())).then((_) => refresh()))),
             const SizedBox(height: 8),
             const Converter(),
           ]);
@@ -453,7 +453,7 @@ class _SavingsState extends State<SavingsPage> {
           final plans = List<Map>.from(s.data);
           Map? get(String t) => plans.cast<Map?>().firstWhere((p) => p!['type'] == t, orElse: () => null);
           return ListView(padding: const EdgeInsets.all(16), children: [
-            const Text('Your savings', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+            const Text('Your contribution', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
             const SizedBox(height: 12),
             _tile('C Plan', 'Time-based. Withdraw when your date arrives.', get('C_PLAN'), 'C_PLAN'),
             _tile('Mission Plan', 'Goal-based. Withdraw when you hit your target.', get('MISSION'), 'MISSION'),
@@ -677,7 +677,7 @@ class _ProfileState extends State<ProfilePage> {
     final pw = await showDialog<String>(context: context, builder: (_) => AlertDialog(
           title: const Text('Delete my account?'),
           content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('This permanently erases your profile, ID photos, notifications and saved details. It cannot be undone.\n\nYour savings plans must be empty first. Payment records are kept without your name, as financial rules require.'),
+            const Text('This permanently erases your profile, ID photos, notifications and saved details. It cannot be undone.\n\nYour contribution plans must be empty first. Payment records are kept without your name, as financial rules require.'),
             const SizedBox(height: 12),
             TextField(controller: c, obscureText: true, decoration: const InputDecoration(labelText: 'Enter your password to confirm')),
           ])),
@@ -720,11 +720,6 @@ class _ProfileState extends State<ProfilePage> {
               title: Text(kyc ? 'KYC verified' : d['kycStatus'] == 'pending' ? 'KYC under review' : d['kycStatus'] == 'rejected' ? 'KYC needs attention' : 'KYC not complete'),
               subtitle: Text(kyc ? 'You can withdraw.' : d['kycStatus'] == 'pending' ? 'We will notify you when it is approved.' : d['kycStatus'] == 'rejected' && d['kycRejectReason'] != null ? 'Reason: ${d['kycRejectReason']}. Tap to correct and submit again.' : 'Complete KYC to withdraw and unlock referrals.'),
               onTap: kyc || d['kycStatus'] == 'pending' ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => const KycScreen())).then((_) => setState(() => f = Api.call('GET', '/api/me'))))),
-            Card(child: ListTile(
-              leading: Icon(d['membershipPaid'] ? Icons.card_membership : Icons.flag, color: d['membershipPaid'] ? Colors.green : Colors.redAccent),
-              title: Text(d['membershipPaid'] ? 'Member ${d['membershipId']}' : 'Membership fee not paid'),
-              subtitle: Text(d['membershipPaid'] ? 'Your membership is active.' : '₦5,000 one-time membership fee. Terms apply.'),
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MembershipScreen())).then((_) => setState(() => f = Api.call('GET', '/api/me'))))),
             if (d['role'] == 'admin' || d['role'] == 'support')
               Card(child: ListTile(leading: const Icon(Icons.headset_mic, color: orange), title: const Text('Customer service dashboard'), subtitle: const Text('Tickets, AI answers to confirm, approved answers'),
                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SupportDashboard())))),
@@ -865,7 +860,7 @@ class _KycState extends State<KycScreen> {
   final f = {for (var k in ['phone', 'residentialAddress', 'placeOfOrigin', 'occupation', 'dob', 'idNumber', 'nextOfKin']) k: TextEditingController()};
   String idType = 'NIN'; String? err; bool busy = false;
   String? gender, marital, proof;
-  bool limitAck = false; int cap = 300000;   // savings limit the member must confirm; the server sends the real number
+  bool limitAck = false; int cap = 500000;   // contribution limit the member must confirm; the server sends the real number
 
   @override
   void initState() {
@@ -893,7 +888,7 @@ class _KycState extends State<KycScreen> {
   Future<void> submit() async {
     if (proof == null) { setState(() => err = 'Choose the type of bill first.'); return; }
     if (slots.any((s) => !photos.containsKey(s))) { setState(() => err = 'Take all four photos before you submit.'); return; }
-    if (!limitAck) { setState(() => err = 'Tick the box to confirm you have read the savings limit.'); return; }
+    if (!limitAck) { setState(() => err = 'Tick the box to confirm you have read the contribution limit.'); return; }
     setState(() { busy = true; err = null; });
     try {
       await Api.call('POST', '/api/kyc', {
@@ -977,74 +972,6 @@ class _KycState extends State<KycScreen> {
           const SizedBox(height: 16),
           FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)), onPressed: busy ? null : submit, child: const Text('Submit KYC')),
         ]),
-      );
-}
-
-// ---------------- MEMBERSHIP (₦5,000) ----------------
-class MembershipScreen extends StatefulWidget {
-  const MembershipScreen({super.key});
-  @override
-  State<MembershipScreen> createState() => _MemState();
-}
-
-class _MemState extends State<MembershipScreen> {
-  late Future f = Api.call('GET', '/api/me');
-  String? err; bool busy = false;
-
-  PaymentWatcher? _payment;
-
-  @override
-  void dispose() { _payment?.stop(); super.dispose(); }
-
-  Future<void> pay() async {
-    setState(() { busy = true; err = null; });
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final d = await Api.call('POST', '/api/membership/pay');
-      final link = d['link'] as String?;
-      if (link == null) throw ApiError('Could not start the payment. Try again.');
-      await launchUrl(Uri.parse(link), mode: LaunchMode.externalApplication);
-      // Watch for the fee to clear, so the membership ID appears here without a manual check.
-      _payment?.stop();
-      _payment = PaymentWatcher(
-        check: () async => (await Api.call('GET', '/api/me'))['membershipPaid'] == true,
-        onPaid: () {
-          messenger.showSnackBar(const SnackBar(content: Text('Payment received. Your membership is active.')));
-          if (mounted) setState(() => f = Api.call('GET', '/api/me'));
-        },
-      )..start();
-      messenger.showSnackBar(const SnackBar(
-          content: Text('Complete the payment in the browser. This page updates when it arrives.')));
-    } catch (e) { if (mounted) setState(() => err = friendly(e)); }
-    if (mounted) setState(() => busy = false);
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Membership')),
-        body: FutureBuilder(future: f, builder: (c, s) {
-          if (s.hasError) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(friendly(s.error!), textAlign: TextAlign.center)));
-          if (!s.hasData) return const Center(child: CircularProgressIndicator());
-          final d = s.data;
-          return ListView(padding: const EdgeInsets.all(20), children: [
-            if (d['membershipPaid']) ...[
-              const Icon(Icons.verified, color: Colors.green, size: 56),
-              Center(child: Text(d['membershipId'], style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: orange))),
-              const Center(child: Text('Your membership is active. We emailed your ID and the cooperative bylaws.', textAlign: TextAlign.center)),
-            ] else ...[
-              const Text('₦5,000', style: TextStyle(fontSize: 36, fontWeight: FontWeight.bold, color: orange)),
-              const Text('One-time compulsory membership fee. Terms and conditions apply.'),
-              const SizedBox(height: 8),
-              Text((d['limitNotice'] ?? 'Savings limit: for now you cannot keep more than ₦300,000 in total in CSave.').toString(), style: const TextStyle(color: Colors.grey, fontSize: 12)),
-              const SizedBox(height: 12),
-              Text(d['kycStatus'] == 'none' || d['kycStatus'] == 'rejected' ? 'Submit your KYC first. Go to Profile, then KYC.' : 'After you pay, your membership ID appears in your notifications and in your email.'),
-              if (err != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(err!, style: const TextStyle(color: Colors.redAccent))),
-              const SizedBox(height: 16),
-              FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)), onPressed: busy ? null : pay, child: const Text('Pay ₦5,000')),
-              OutlinedButton(onPressed: () => setState(() => f = Api.call('GET', '/api/me')), child: const Text('I have paid. Check again')),
-            ],
-          ]);
-        }),
       );
 }
 
