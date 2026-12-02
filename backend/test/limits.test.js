@@ -2,11 +2,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { capFor, checkRoom, limitMessage, limitNotice } = require('../limits');
 
-test('default cap is 300,000 and SAVINGS_CAP changes it', () => {
-  assert.equal(capFor({}), 300000);
+test('default cap is 500,000 and SAVINGS_CAP changes it', () => {
+  assert.equal(capFor({}), 500000);
   assert.equal(capFor({ SAVINGS_CAP: '500000' }), 500000);
-  assert.equal(capFor({ SAVINGS_CAP: 'abc' }), 300000);
-  assert.equal(capFor({ SAVINGS_CAP: '0' }), 300000);
+  assert.equal(capFor({ SAVINGS_CAP: 'abc' }), 500000);
+  assert.equal(capFor({ SAVINGS_CAP: '0' }), 500000);
 });
 
 test('a payment that lands exactly on the cap is allowed, one naira over is not', () => {
