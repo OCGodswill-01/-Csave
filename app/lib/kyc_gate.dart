@@ -4,7 +4,7 @@ import 'screens.dart';
 import 'splash.dart';
 import 'main.dart';
 
-/// Shown when a member has not finished KYC or has not paid the membership fee.
+/// Shown when a member has not finished KYC.
 /// It says exactly what is missing and links to the right step.
 class KycGateScreen extends StatefulWidget {
   const KycGateScreen({super.key});
@@ -32,18 +32,17 @@ class _KycGateState extends State<KycGateScreen> {
   Widget build(BuildContext context) {
     final d = me;
     final status = d?['kycStatus'] ?? 'none';
-    final paid = d?['membershipPaid'] == true;
     final reason = d?['kycRejectReason'];
     String headline;
     String text;
     String? button;
     VoidCallback? go;
 
-    if (status == 'approved' && !paid) {
+    if (status == 'approved') {
       headline = 'KYC approved';
-      text = 'Pay the one-time ₦5,000 membership fee to unlock CSave.';
-      button = 'Pay membership';
-      go = () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MembershipScreen())).then((_) => _load());
+      text = 'Your CSave account is open. Tap Continue.';
+      button = 'Continue';
+      go = () => Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const Splash(next: Entry())), (_) => false);
     } else if (status == 'pending') {
       headline = 'KYC under review';
       text = 'Our team is checking your details and photos. We will notify you when it is done.';
@@ -54,7 +53,7 @@ class _KycGateState extends State<KycGateScreen> {
       go = () => Navigator.push(context, MaterialPageRoute(builder: (_) => const KycScreen())).then((_) => _load());
     } else {
       headline = 'Complete your KYC';
-      text = 'Fill in your details and take the four photos. Our team reviews them, then you pay the ₦5,000 membership fee.';
+      text = 'Fill in your details and take the four photos. Our team reviews them, then your account opens.';
       button = 'Complete KYC';
       go = () => Navigator.push(context, MaterialPageRoute(builder: (_) => const KycScreen())).then((_) => _load());
     }
