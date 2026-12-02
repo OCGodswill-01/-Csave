@@ -12,8 +12,8 @@ test('interest rate must be 0 to 100', () => {
   assert.throws(() => checkChange('interest', {}), /between 0 and 100/);
 });
 test('referral change carries a validated rule', () => {
-  assert.deepEqual(checkChange('referral', { rule: { type: 'percent', value: 5 } }), { rule: { type: 'percent', value: 5 } });
-  assert.throws(() => checkChange('referral', { rule: { type: 'percent', value: 500 } }), /at most 100/);
+  assert.deepEqual(checkChange('referral', { rule: { type: 'amount', value: 500 } }), { rule: { type: 'amount', value: 500 } });
+  assert.throws(() => checkChange('referral', { rule: { type: 'percent', value: 5 } }), /fixed amount/);
 });
 test('unknown kind is refused', () => {
   assert.throws(() => checkChange('bonus', {}), /Unknown kind/);
