@@ -1,24 +1,26 @@
 workflows:
-  csave-apk-and-web:
-    name: CSave APK and Web (Firebase)
+  csave-apk-aab-and-web:
+    name: CSave APK, AAB and Web
     max_build_duration: 60
-    instance_type: mac_mini_m2            # keep the instance type from your current codemagic.yaml if different
     environment:
-      flutter: stable                     # keep your current Flutter version if you pin one
+      flutter: stable
       groups:
-        - csave_firebase                  # Codemagic encrypted variable group (see list below)
+        - csave_firebase
       vars:
         PACKAGE_NAME: "com.abiacsave.app"
     scripts:
       - name: Get packages
         script: flutter pub get
 
-      # Keep the exact script you already use here (codemagic_prepare.py, keystore setup, etc.)
+      # Keep your existing signing/prepare script here if your project needs it
       - name: Prepare project
         script: python3 codemagic_prepare.py
 
       - name: Build Android APK
         script: flutter build apk --release
+
+      - name: Build Android AAB
+        script: flutter build appbundle --release
 
       - name: Build web
         script: flutter build web --release
@@ -38,6 +40,7 @@ workflows:
 
     artifacts:
       - build/app/outputs/flutter-apk/*.apk
+      - build/app/outputs/bundle/release/*.aab
       - build/web/**/*
 
-    # No google_play or app_store section: nothing is sent to the Play Store automatically.
+    # The AAB is saved as an artifact only.
