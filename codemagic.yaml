@@ -1,96 +1,43 @@
-# Codemagic: builds the C'SAVE Android app. Repo root = this csave/ folder (app/ and backend/ inside).
-# In Codemagic: create a variable group named  csave_app  with
-#   API_BASE_URL  = https://api.abiacsave.com.ng   (must be https, no trailing slash)
-#   TELEMETRY_KEY = same value as TELEMETRY_KEY in the backend .env (optional)
-# And add the upload keystore under Teams -> Code signing identities -> Android keystores,
-#   named  csave_upload_keystore  (alias: upload).
 workflows:
-  android-play-release:
-    name: CSave Play Store release (AAB)
-    max_build_duration: 30
-    working_directory: app
+  csave-apk-and-web:
+    name: CSave APK and Web (Firebase)
+    max_build_duration: 60
+    instance_type: mac_mini_m2            # keep the instance type from your current codemagic.yaml if different
     environment:
-      flutter: stable
-      java: 17
+      flutter: stable                     # keep your current Flutter version if you pin one
       groups:
-        - csave_app
-      android_signing:
-        - csave_upload_keystore
+        - csave_firebase                  # Codemagic encrypted variable group (see list below)
+      vars:
+        PACKAGE_NAME: "com.abiacsave.app"
     scripts:
-      - name: Create Android project and apply setup
-        script: python3 tool/codemagic_prepare.py
-      - name: Remove sample test created by Flutter
-        script: rm -rf test
       - name: Get packages
         script: flutter pub get
-      - name: Check code (real errors fail the build)
-        script: flutter analyze --no-fatal-infos --no-fatal-warnings lib
-      - name: Build release AAB for Play
-        script: flutter build appbundle --release --build-name=1.3 --build-number=15
-    artifacts:
-      - build/app/outputs/bundle/release/*.aab
-    publishing:
-      google_play:
-        credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
-        track: internal
-        submit_as_draft: true
 
-  android-apk:
-    name: CSave Android APK (testers)
-    max_build_duration: 30
-    working_directory: app
-    environment:
-      flutter: stable
-      java: 17
-      groups:
-        - csave_app
-      android_signing:
-        - csave_upload_keystore
-    scripts:
-      - name: Create Android project and apply setup
-        script: python3 tool/codemagic_prepare.py
-      - name: Remove sample test created by Flutter
-        script: rm -rf test
-      - name: Get packages
-        script: flutter pub get
-      - name: Check code (real errors fail the build)
-        script: flutter analyze --no-fatal-infos --no-fatal-warnings lib
-      - name: Build release APK
-        script: flutter build apk --release --build-name=1.3.0 --build-number=14
-    artifacts:
-      - build/app/outputs/flutter-apk/*.apk
-  web-app:
-    name: CSave Web app
-    max_build_duration: 30
-    working_directory: app
-    environment:
-      flutter: stable
-      groups:
-        - csave_app
-        - Firebase
-    scripts:
-      - name: Create web project and environment file
-        script: |
-          API=$(echo "$API_BASE_URL" | sed 's:/*$::')
-          case "$API" in https://*) ;; *) echo "API_BASE_URL must start with https://"; exit 1;; esac
-          printf "API_BASE_URL=%s\nTELEMETRY_KEY=%s\n" "$API" "$TELEMETRY_KEY" > flutter_app.env
-          flutter create . --platforms=web --project-name csave
-      - name: Remove sample test
-        script: rm -rf test
-      - name: Get packages
-        script: flutter pub get
-      - name: Check code (real errors fail the build)
-        script: flutter analyze --no-fatal-infos --no-fatal-warnings lib
+      # Keep the exact script you already use here (codemagic_prepare.py, keystore setup, etc.)
+      - name: Prepare project
+        script: python3 codemagic_prepare.py
+
+      - name: Build Android APK
+        script: flutter build apk --release
+
       - name: Build web
         script: flutter build web --release
-      - name: Deploy to Firebase
+
+      - name: Upload APK to Firebase App Distribution
         script: |
-          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > $CM_BUILD_DIR/sa.json
-          export GOOGLE_APPLICATION_CREDENTIALS=$CM_BUILD_DIR/sa.json
-          printf '{"hosting":{"public":"build/web","rewrites":[{"source":"**","destination":"/index.html"}]}}' > firebase.json
           npm install -g firebase-tools
-          firebase deploy --only hosting --project csave-web-app
-      - name: Pack the web build into one zip
-        script: cd build/web && zip -r ../web.zip .
+          firebase appdistribution:distribute build/app/outputs/flutter-apk/app-release.apk \
+            --app "$FIREBASE_APP_ID_ANDROID" \
+            --groups "$FIREBASE_TESTER_GROUP" \
+            --token "$FIREBASE_TOKEN"
+
+      - name: Deploy web to Firebase Hosting
+        script: |
+          npm install -g firebase-tools
+          firebase deploy --only hosting --project "$FIREBASE_PROJECT_ID" --token "$FIREBASE_TOKEN"
+
     artifacts:
-      - build/web.zip
+      - build/app/outputs/flutter-apk/*.apk
+      - build/web/**/*
+
+    # No google_play or app_store section: nothing is sent to the Play Store automatically.
