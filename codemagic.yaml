@@ -21,13 +21,6 @@ workflows:
         script: python3 tool/codemagic_prepare.py
       - name: Remove sample test created by Flutter
         script: rm -rf test
-      - name: Show where the build is (debug)
-        script: |
-          echo "BUILD DIR: $CM_BUILD_DIR"
-          echo "CURRENT DIR: $(pwd)"
-          ls -la
-          echo "pubspec files found:"
-          find "$CM_BUILD_DIR" -maxdepth 4 -name pubspec.yaml
       - name: Get packages
         script: flutter pub get
       - name: Check code (real errors fail the build)
