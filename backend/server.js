@@ -1,3 +1,4 @@
+
 require('dotenv').config();
 const express = require('express');
 const mongoose = require('mongoose');
@@ -62,7 +63,7 @@ app.use((req, res, next) => {
 });
 // Staff web console (served by this same server, so there is no cross-site traffic)
 app.use('/admin', (req, res, next) => {
-  res.set('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'");
+  res.set('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'");
   next();
 }, express.static(path.join(__dirname, 'admin')));
 
